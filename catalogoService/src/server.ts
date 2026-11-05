@@ -111,9 +111,10 @@ app.post('/produtos/:id/reservas', (req: Request, res: Response) => {
     console.log(`[catalogoService] [${correlationId}] POST /produtos/${id}/reservas -> 200`);
 
     return res.status(200).json({
+        produtoId: produto.id,
         reservado: quantidade,
-        estoqueRestante: produto.estoque,
-        precoUnitario: produto.preco
+        precoUnitario: produto.preco,
+        estoqueRestante: produto.estoque
     });
 });
 
