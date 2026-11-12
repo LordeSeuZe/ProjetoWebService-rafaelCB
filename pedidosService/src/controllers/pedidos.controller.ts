@@ -12,16 +12,20 @@ export async function criar(req: Request, res: Response, next: NextFunction) {
 }
 
 //GET /pedidos
-export function listar(req: Request, res: Response) {
-    const lista = pedidoService.listarPedidos();
-    return res.status(200).json(lista);
+export async function listar(_req: Request, res: Response, next: NextFunction) {
+    try {
+        const lista = await pedidoService.listarPedidos();
+        return res.status(200).json(lista);
+    } catch (error) {
+        return next(error);
+    }
 }
 
 //GET /pedidos/:id
-export function buscarPorId(req: Request, res: Response, next: NextFunction) {
+export async function buscarPorId(req: Request, res: Response, next: NextFunction) {
     try {
         const id = Number(req.params.id);
-        const pedido = pedidoService.buscarPedidoPorId(id);
+        const pedido = await pedidoService.buscarPedidoPorId(id);
         return res.status(200).json(pedido);
     } catch (error) {
         return next(error);

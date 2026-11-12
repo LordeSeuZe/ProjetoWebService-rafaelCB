@@ -1,6 +1,6 @@
 import { reservarEstoque } from '../clients/catalogo.client';
-import { gerarProximoId, Pedido, pedidos } from '../data/pedidos';
 import { AppError } from '../errors/AppError';
+import { pedidosRepository } from '../repositories/pedidos.repository';
 
 export type CriarPedidoInput = {
     produtoId: number;
@@ -9,7 +9,7 @@ export type CriarPedidoInput = {
 };
 
 //POST criar pedido
-export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
+export async function criarPedido(input: CriarPedidoInput) {
     const { produtoId, quantidade, clienteEmail } = input;
 
     //1. validar body
@@ -30,39 +30,43 @@ export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
         );
     }
 
-    //2. reservar estoque no catálogo (se falhar, para aqui e não cria pedido)
+    //2. reservar estoque no catálogo (se falhar, para aqui e não grava nada)
     const reserva = await reservarEstoque(produtoId, quantidade);
 
     //3. calcular total com preço confiável do catálogo
-    const total = Number((reserva.precoUnitario * quantidade).toFixed(2));
+    const precoUnitario = Number(reserva.precoUnitario);
+    const total = Number((precoUnitario * quantidade).toFixed(2));
 
-    //4. montar pedido
-    const novoPedido: Pedido = {
-        id: gerarProximoId(),
+    //4. persistir no banco somente após reserva confirmada
+    const pedido = await pedidosRepository.criar({
         produtoId,
         quantidade,
-        precoUnitario: reserva.precoUnitario,
-        total,
         clienteEmail,
-        status: 'confirmado',
-        notificacaoStatus: 'nao_enviada',
-        criadoEm: new Date().toISOString()
+        precoUnitario,
+        total,
+        status: 'CONFIRMADO'
+    });
+
+    return {
+        ...pedido,
+        precoUnitario: Number(pedido.precoUnitario),
+        total: Number(pedido.total)
     };
-
-    //5. salvar somente após reserva confirmada
-    pedidos.push(novoPedido);
-
-    return novoPedido;
 }
 
 //GET listar pedidos
-export function listarPedidos(): Pedido[] {
-    return pedidos;
+export async function listarPedidos() {
+    const lista = await pedidosRepository.listar();
+    return lista.map(p => ({
+        ...p,
+        precoUnitario: Number(p.precoUnitario),
+        total: Number(p.total)
+    }));
 }
 
 //GET :id
-export function buscarPedidoPorId(id: number): Pedido {
-    const pedido = pedidos.find(p => p.id === id);
+export async function buscarPedidoPorId(id: number) {
+    const pedido = await pedidosRepository.buscarPorId(id);
 
     if (!pedido) {
         throw new AppError(
@@ -72,5 +76,9 @@ export function buscarPedidoPorId(id: number): Pedido {
         );
     }
 
-    return pedido;
+    return {
+        ...pedido,
+        precoUnitario: Number(pedido.precoUnitario),
+        total: Number(pedido.total)
+    };
 }
