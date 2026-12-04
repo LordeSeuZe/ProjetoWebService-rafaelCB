@@ -4,7 +4,7 @@ import * as pedidoService from '../services/pedidos.service';
 //POST /pedidos
 export async function criar(req: Request, res: Response, next: NextFunction) {
     try {
-        const pedido = await pedidoService.criarPedido(req.body);
+        const pedido = await pedidoService.criarPedido(req.body, res.locals.correlationId);
         return res.status(201).json(pedido);
     } catch (error) {
         return next(error);

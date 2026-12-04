@@ -1,4 +1,5 @@
 import { AppError } from '../errors/AppError';
+import { fetchComTimeout } from '../lib/http-client';
 
 export type ReservaEstoque = {
     produtoId: number;
@@ -16,16 +17,21 @@ if (!CATALOG_URL) {
 //POST reserva no catálogo
 export async function reservarEstoque(
     produtoId: number,
-    quantidade: number
+    quantidade: number,
+    correlationId: string
 ): Promise<ReservaEstoque> {
     try {
-        const resposta = await fetch(`${CATALOG_URL}/produtos/${produtoId}/reservas`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ quantidade })
-        });
+        const resposta = await fetchComTimeout(
+            `${CATALOG_URL}/produtos/${produtoId}/reservas`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-correlation-id': correlationId
+                },
+                body: JSON.stringify({ quantidade })
+            }
+        );
 
         const dados = await resposta.json().catch(() => ({}));
 
@@ -46,9 +52,17 @@ export async function reservarEstoque(
         }
 
         return dados as ReservaEstoque;
-    } catch (error) {
+    } catch (error: any) {
         if (error instanceof AppError) {
             throw error;
+        }
+
+        if (error?.name === 'AbortError') {
+            throw new AppError(
+                'Catálogo demorou demais pra responder, desisti de esperar',
+                504,
+                'CATALOGO_TIMEOUT'
+            );
         }
 
         throw new AppError(

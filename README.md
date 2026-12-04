@@ -1,32 +1,21 @@
-# Projeto Integrador — Web Services (Parte 2)
+# Projeto Integrador — Web Services (Sistema Distribuído de Pedidos)
 
-Sistema distribuído composto por dois microsserviços independentes em TypeScript + Express:
-- **catalogo-service (`:3001`)**: gerencia produtos, preços e reservas de estoque.
-- **pedidos-service (`:3000`)**: valida pedidos, reserva estoque via HTTP no Catálogo, calcula o total e registra o pedido.
+## 1. Visão Geral
+Sistema distribuído composto por três microsserviços independentes em TypeScript, Express, Prisma ORM 7 e PostgreSQL:
+- **catalogo-service (`:3001`)**: gerencia produtos, preços e reservas de estoque (`catalogo_db`).
+- **pedidos-service (`:3000`)**: orquestra a criação de pedidos, valida entrada, reserva estoque no Catálogo, persiste o pedido (`pedidos_db`) e aciona Notificações.
+- **notificacoes-service (`:3002`)**: registra o histórico de notificações de pedidos confirmados (`notificacoes_db`).
 
-## Arquitetura
+## 2. Arquitetura
+`Cliente` -> `pedidos-service (:3000)` -> `catalogo-service (:3001)` (dependência crítica)  
+`pedidos-service (:3000)` -> `notificacoes-service (:3002)` (dependência secundária)
 
-`Cliente (Thunder Client)` -> `pedidos-service (:3000)` -> `catalogo-service (:3001)`
+Cada serviço possui banco lógico próprio no PostgreSQL e nunca acessa tabelas de outro serviço diretamente.
 
-## Como rodar
-
-1. Em `catalogo-service/`:
-   - Copie `.env.example` para `.env` (`PORT=3001`).
-   - Execute `npm install` e `npm run dev`.
-2. Em `pedidos-service/`:
-   - Copie `.env.example` para `.env` (`PORT=3000` e `CATALOG_URL=http://localhost:3001`).
-   - Execute `npm install` e `npm run dev`.
-
-## Contratos principais
-
-- `POST /produtos/:id/reservas` (`:3001`): recebe `{ "quantidade": 2 }` e retorna `200` com `produtoId`, `reservado`, `precoUnitario` e `estoqueRestante`.
-- `POST /pedidos` (`:3000`): recebe `{ "produtoId": 1, "quantidade": 2, "clienteEmail": "aluno@estudante.ifms.edu.br" }` e retorna `201` após confirmar a reserva.
-- `GET /pedidos` e `GET /pedidos/:id` (`:3000`): consultam os pedidos confirmados.
-
-## Cenários testados
-
-- Pedido válido -> `201` + estoque reduzido no Catálogo.
-- Body incompleto / quantidade `<= 0` -> `400`.
-- Produto inexistente -> `404`.
-- Estoque insuficiente -> `409`.
-- Catálogo desligado -> `502` controlado (nenhum pedido salvo).
+## 3. Como Rodar
+1. Suba o PostgreSQL e crie os três bancos:
+   ```bash
+   docker compose up -d
+   docker exec -it webservices-postgres psql -U postgres -c "CREATE DATABASE catalogo_db;"
+   docker exec -it webservices-postgres psql -U postgres -c "CREATE DATABASE pedidos_db;"
+   docker exec -it webservices-postgres psql -U postgres -c "CREATE DATABASE notificacoes_db;"

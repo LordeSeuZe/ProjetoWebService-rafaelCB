@@ -1,4 +1,5 @@
 import { reservarEstoque } from '../clients/catalogo.client';
+import { enviarNotificacao } from '../clients/notificacoes.client';
 import { AppError } from '../errors/AppError';
 import { pedidosRepository } from '../repositories/pedidos.repository';
 
@@ -9,7 +10,7 @@ export type CriarPedidoInput = {
 };
 
 //POST criar pedido
-export async function criarPedido(input: CriarPedidoInput) {
+export async function criarPedido(input: CriarPedidoInput, correlationId: string) {
     const { produtoId, quantidade, clienteEmail } = input;
 
     //1. validar body
@@ -30,14 +31,22 @@ export async function criarPedido(input: CriarPedidoInput) {
         );
     }
 
-    //2. reservar estoque no catálogo (se falhar, para aqui e não grava nada)
-    const reserva = await reservarEstoque(produtoId, quantidade);
+    //2. reservar estoque no catálogo (dependência crítica)
+    const reserva = await reservarEstoque(produtoId, quantidade, correlationId);
 
-    //3. calcular total com preço confiável do catálogo
+    console.log(JSON.stringify({
+        service: 'pedidos',
+        correlationId,
+        action: 'reservar_estoque',
+        produtoId,
+        quantidade,
+        status: 'sucesso'
+    }));
+
+    //3. calcular total e persistir pedido no pedidos_db
     const precoUnitario = Number(reserva.precoUnitario);
     const total = Number((precoUnitario * quantidade).toFixed(2));
 
-    //4. persistir no banco somente após reserva confirmada
     const pedido = await pedidosRepository.criar({
         produtoId,
         quantidade,
@@ -47,10 +56,37 @@ export async function criarPedido(input: CriarPedidoInput) {
         status: 'CONFIRMADO'
     });
 
+    //4. tentar notificar (dependência secundária - falha não apaga o pedido)
+    let notificacaoStatus: 'enviada' | 'pendente' = 'enviada';
+
+    try {
+        const respostaNotif = await enviarNotificacao(
+            pedido.id,
+            pedido.clienteEmail,
+            correlationId
+        );
+
+        if (!respostaNotif.ok) {
+            notificacaoStatus = 'pendente';
+        }
+    } catch {
+        notificacaoStatus = 'pendente';
+    }
+
+    console.log(JSON.stringify({
+        service: 'pedidos',
+        correlationId,
+        action: 'criar_pedido',
+        pedidoId: pedido.id,
+        notificacaoStatus,
+        status: 'sucesso'
+    }));
+
     return {
         ...pedido,
         precoUnitario: Number(pedido.precoUnitario),
-        total: Number(pedido.total)
+        total: Number(pedido.total),
+        notificacaoStatus
     };
 }
 
