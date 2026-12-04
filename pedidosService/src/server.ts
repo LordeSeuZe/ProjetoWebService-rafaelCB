@@ -2,9 +2,11 @@ import 'dotenv/config';
 import express, { NextFunction, Request, Response } from 'express';
 import pedidosRoutes from './routes/pedidos.routes';
 import { AppError } from './errors/AppError';
+import { correlationMiddleware } from './middlewares/correlation.middleware';
 
 const app = express();
 app.use(express.json());
+app.use(correlationMiddleware);
 
 const PORT = process.env.PORT || 3000;
 
